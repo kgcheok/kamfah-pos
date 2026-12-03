@@ -722,16 +722,11 @@
     } else if (!list.length) {
       catalog += '<p class="empty">No products in this category.</p>';
     } else {
-      const groups = grouped(list);
-      const showHead = state.saleCategory === 'all' && groups.length > 1;
-      catalog += groups.map(([name, items]) => {
-        const head = showHead ? '<h2 class="group-title">' + esc(name) + '</h2>' : '';
-        return head + '<div class="grid">' + items.map((item) => productCard(item, !showHead)).join('') + '</div>';
-      }).join('');
+      catalog += '<div class="grid">' + list.map((item) => productCard(item, false)).join('') + '</div>';
     }
     const lines = priced.lines.length
       ? priced.lines.map(cartLineHtml).join('')
-      : '<p class="cart-empty">Tap a feed to add it.</p>';
+      : '';
     return '<section class="view sale-view" data-testid="sale-screen">' + chips('sale', state.saleCategory) +
       '<div class="sale-body"><div class="catalog' + (closed ? ' locked' : '') + '">' + catalog + '</div>' +
       '<aside class="cart"><div class="cart-lines">' + lines + '</div><div class="cart-foot">' + cartFoot(priced, closed) + '</div></aside></div></section>';
@@ -919,9 +914,33 @@ function productCard(product, showCategory) {
   }
 
   function keypadHtml() {
-    return '<div class="keypad">' + ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'back'].map((key) => {
+    const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'back'];
+    return '<div class="keypad">' + keys.map((key) => {
       return '<button type="button" data-action="key" data-key="' + key + '">' + (key === 'back' ? '⌫' : key) + '</button>';
-    }).join('') + '</div>';
+    }).join('') + '<button type="button" class="key-clear" data-action="key" data-key="clear">Clear</button></div>';
+  }
+
+  function keyField(id, label, decimals, value, on) {
+    const shown = value || '';
+    return '<button type="button" class="key-field' + (on ? ' on' : '') + (shown ? '' : ' empty') + '" id="' + id + '" data-action="pick-key" data-keypad data-decimals="' + decimals + '" data-value="' + esc(shown) + '"><span class="lbl">' + label + '</span><strong class="val" data-key-val>' + esc(shown) + '</strong></button>';
+  }
+
+  function keyVal(el) {
+    if (!el) return '';
+    if (el.hasAttribute && el.hasAttribute('data-keypad') && el.tagName !== 'INPUT') return el.dataset.value || '';
+    return el.value || '';
+  }
+
+  function setKeyVal(el, value, notify) {
+    if (!el) return;
+    if (el.tagName === 'INPUT') el.value = value;
+    else {
+      el.dataset.value = value;
+      const show = el.querySelector('[data-key-val]');
+      if (show) show.textContent = value;
+      el.classList.toggle('empty', !value);
+    }
+    if (notify !== false) el.dispatchEvent(new Event('input', { bubbles: true }));
   }
 
   function openProductForm(product) {
@@ -955,18 +974,19 @@ function productCard(product, showCategory) {
     const weight = line ? formatGrams(line.grams) : '';
     const amountSen = line ? (line.inputMode === 'rm' ? line.enteredSen : divRound(line.unitPriceSen * line.grams, 1000)) : 0;
     const amount = line ? formatPlain(amountSen) : '';
-    const total = line ? formatGrams(line.grams) + ' kg · ' + formatRM(amountSen) : 'Enter a weight or an amount';
+    const total = line ? formatGrams(line.grams) + ' kg · ' + formatRM(amountSen) : '';
     openModal(
       '<button class="backdrop" type="button" data-action="close-modal" aria-label="Close"></button>' +
-      '<form class="modal-card" data-submit="add-kg" role="dialog" aria-modal="true">' +
+      '<form class="modal-card fit" data-submit="add-kg" role="dialog" aria-modal="true" data-testid="kg-dialog">' +
       '<h2>' + esc(product.name) + '</h2>' +
-      '<p class="help">' + formatRM(product.priceSen) + ' per kg. Enter a weight, or the ringgit amount the customer asked for. The other figure is filled in.</p>' +
+      '<p class="help">' + formatRM(product.priceSen) + '/kg. Type a weight or an amount.</p>' +
       '<p id="form-error" class="form-error" hidden></p>' +
-      '<label class="field">Weight (kg)<input id="kg-weight" data-keypad data-decimals="3" inputmode="decimal" value="' + weight + '" autocomplete="off" autofocus></label>' +
-      '<label class="field">Amount (RM)<input id="kg-amount" data-keypad data-decimals="2" inputmode="decimal" value="' + amount + '" autocomplete="off"></label>' +
-      keypadHtml() +
+      keyField('kg-weight', 'Weight (kg)', 3, weight, state.keyTarget === 'kg-weight') +
+      keyField('kg-amount', 'Amount (RM)', 2, amount, state.keyTarget === 'kg-amount') +
       '<p id="kg-total" data-testid="kg-total">' + esc(total) + '</p>' +
-      '<button type="submit" class="primary" id="kg-add">' + (line ? 'Update line' : 'Add to cart') + '</button></form>'
+      keypadHtml() +
+      '<div class="row-actions"><button type="button" class="ghost" data-action="close-modal">Cancel</button>' +
+      '<button type="submit" class="primary" id="kg-add">' + (line ? 'Update' : 'Add') + '</button></div></form>'
     );
   }
 
@@ -983,16 +1003,16 @@ function productCard(product, showCategory) {
     state.keyTarget = 'disc-value';
     openModal(
       '<button class="backdrop" type="button" data-action="close-modal" aria-label="Close"></button>' +
-      '<form class="modal-card" data-submit="apply-discount" role="dialog" aria-modal="true">' +
+      '<form class="modal-card fit" data-submit="apply-discount" role="dialog" aria-modal="true">' +
       '<h2>' + (target === 'cart' ? 'Cart discount' : 'Line discount') + '</h2>' +
       '<p id="form-error" class="form-error" hidden></p>' +
       '<div class="seg">' +
       '<button type="button" data-action="disc-mode" data-mode="rm" class="' + (state.discountMode === 'rm' ? 'on' : '') + '">RM</button>' +
       '<button type="button" data-action="disc-mode" data-mode="percent" class="' + (state.discountMode === 'percent' ? 'on' : '') + '">%</button></div>' +
-      '<input id="disc-value" data-keypad data-decimals="2" inputmode="decimal" value="' + esc(value) + '" autocomplete="off" autofocus>' +
+      keyField('disc-value', state.discountMode === 'percent' ? 'Percent' : 'Amount (RM)', 2, value, true) +
       keypadHtml() +
-      '<button type="submit" class="primary" id="save-discount">Apply</button>' +
-      '<button type="button" class="ghost" data-action="clear-discount">Remove discount</button></form>'
+      '<div class="row-actions"><button type="button" class="ghost" data-action="clear-discount">Remove</button>' +
+      '<button type="submit" class="primary" id="save-discount">Apply</button></div></form>'
     );
   }
 
@@ -1002,11 +1022,10 @@ function productCard(product, showCategory) {
     state.keyTarget = 'cash-input';
     openModal(
       '<button class="backdrop" type="button" data-action="close-modal" aria-label="Close"></button>' +
-      '<form class="modal-card" data-submit="save-sale" role="dialog" aria-modal="true">' +
-      '<h2>Cash payment</h2><p class="due">Total due<strong>' + formatRM(total) + '</strong></p>' +
+      '<form class="modal-card fit" data-submit="save-sale" role="dialog" aria-modal="true" data-testid="pay-dialog">' +
+      '<h2>Cash <span class="due-inline">' + formatRM(total) + '</span></h2>' +
       '<p id="form-error" class="form-error" hidden></p>' +
-      '<label class="field" for="cash-input">Cash received</label>' +
-      '<div class="cash-display"><span>RM</span><input id="cash-input" data-testid="cash-input" data-keypad data-decimals="2" inputmode="decimal" autocomplete="off" autofocus></div>' +
+      keyField('cash-input', 'Cash received', 2, '', true) +
       '<div class="quick">' +
       '<button type="button" data-action="quick-cash" data-amount="exact">Exact</button>' +
       '<button type="button" data-action="quick-cash" data-amount="1000">RM 10</button>' +
@@ -1643,25 +1662,25 @@ function productCard(product, showCategory) {
     if (e.target.id === 'kg-weight') state.kgSource = 'weight';
     if (e.target.id === 'kg-amount') state.kgSource = 'amount';
     if (e.target === weight) {
-      const grams = parseKgToGrams(weight.value.trim());
+      const grams = parseKgToGrams(keyVal(weight).trim());
       if (grams == null) {
-        if (!weight.value.trim()) amount.value = '';
-        total.textContent = 'Enter a weight or an amount';
+        if (!keyVal(weight).trim()) setKeyVal(amount, '', false);
+        total.textContent = '';
         return;
       }
       const sen = divRound(product.priceSen * grams, 1000);
-      amount.value = formatPlain(sen);
-      total.textContent = grams > 0 && sen > 0 ? formatGrams(grams) + ' kg · ' + formatRM(sen) : 'Enter a weight or an amount above zero';
+      setKeyVal(amount, formatPlain(sen), false);
+      total.textContent = grams > 0 && sen > 0 ? formatGrams(grams) + ' kg · ' + formatRM(sen) : '';
     } else if (e.target === amount) {
-      const sen = parseMoneyToSen(amount.value.trim());
+      const sen = parseMoneyToSen(keyVal(amount).trim());
       if (sen == null) {
-        if (!amount.value.trim()) weight.value = '';
-        total.textContent = 'Enter a weight or an amount';
+        if (!keyVal(amount).trim()) setKeyVal(weight, '', false);
+        total.textContent = '';
         return;
       }
       const grams = divRound(sen * 1000, product.priceSen);
-      weight.value = formatGrams(grams);
-      total.textContent = grams > 0 && sen > 0 ? formatGrams(grams) + ' kg · ' + formatRM(sen) : 'Enter a weight or an amount above zero';
+      setKeyVal(weight, formatGrams(grams), false);
+      total.textContent = grams > 0 && sen > 0 ? formatGrams(grams) + ' kg · ' + formatRM(sen) : '';
     }
   }
 
@@ -1670,11 +1689,11 @@ function productCard(product, showCategory) {
     const amount = document.getElementById('kg-amount');
     if (!weight || !amount) return null;
     if (state.kgSource === 'amount') {
-      const sen = parseMoneyToSen(amount.value.trim());
+      const sen = parseMoneyToSen(keyVal(amount).trim());
       if (sen == null) return null;
       return { grams: divRound(sen * 1000, priceSen), sen: sen, mode: 'rm' };
     }
-    const grams = parseKgToGrams(weight.value.trim());
+    const grams = parseKgToGrams(keyVal(weight).trim());
     if (grams == null) return null;
     return { grams: grams, sen: divRound(priceSen * grams, 1000), mode: 'kg' };
   }
@@ -1685,7 +1704,7 @@ function productCard(product, showCategory) {
     const input = document.getElementById('cash-input');
     if (!box || !btn || !input) return;
     const total = priceCart(state.cart, state.cartDiscount, state.settings).totalSen;
-    const raw = input.value.trim();
+    const raw = keyVal(input).trim();
     if (raw && parseMoneyToSen(raw) == null) {
       box.className = 'change short';
       box.textContent = 'Use ringgit and up to 2 decimals, such as 200 or 200.00';
@@ -1820,7 +1839,7 @@ function productCard(product, showCategory) {
   }
 
   function applyDiscount() {
-    const raw = document.getElementById('disc-value').value.trim();
+    const raw = keyVal(document.getElementById('disc-value')).trim();
     let discount = null;
     if (raw && raw !== '0' && raw !== '0.00') {
       if (state.discountMode === 'percent') {
@@ -1852,7 +1871,7 @@ function productCard(product, showCategory) {
 
   function buildSale(receiptNumber, businessDate) {
     const priced = priceCart(state.cart, state.cartDiscount, state.settings);
-    const cash = parseMoneyToSen(document.getElementById('cash-input').value.trim() || '0');
+    const cash = parseMoneyToSen(keyVal(document.getElementById('cash-input')).trim() || '0');
     if (cash == null || cash < priced.totalSen) throw new Error('Cash received is less than the total.');
     return {
       id: uid(),
@@ -1883,7 +1902,7 @@ function productCard(product, showCategory) {
     if (state.saving) return;
     if (!state.cart.length) return setFormError('The cart is empty.');
     if (!guardToday()) return;
-    const raw = document.getElementById('cash-input').value.trim();
+    const raw = keyVal(document.getElementById('cash-input')).trim();
     const cash = parseMoneyToSen(raw || '0');
     const total = priceCart(state.cart, state.cartDiscount, state.settings).totalSen;
     if (raw && cash == null) return setFormError('Enter cash as ringgit and cents, such as 200 or 200.00.');
@@ -2114,13 +2133,20 @@ function productCard(product, showCategory) {
       render();
     },
     'open-pay': openPay,
+    'pick-key'(btn) {
+      state.keyTarget = btn.id;
+      document.querySelectorAll('.key-field').forEach((el) => el.classList.toggle('on', el.id === btn.id));
+      if (btn.id === 'kg-weight') state.kgSource = 'weight';
+      if (btn.id === 'kg-amount') state.kgSource = 'amount';
+    },
     key(btn) {
       const input = document.getElementById(state.keyTarget);
       if (!input || !input.hasAttribute('data-keypad')) return;
       const key = btn.dataset.key;
       const maxDec = Number(input.dataset.decimals || '2');
-      let value = input.value;
-      if (key === 'back') value = value.slice(0, -1);
+      let value = keyVal(input);
+      if (key === 'clear') value = '';
+      else if (key === 'back') value = value.slice(0, -1);
       else if (key === '.') {
         if (value.includes('.')) return;
         value = (value || '0') + '.';
@@ -2132,23 +2158,23 @@ function productCard(product, showCategory) {
         if (parts[1] && parts[1].length > maxDec) return;
         value = next;
       }
-      input.value = value;
-      input.dispatchEvent(new Event('input', { bubbles: true }));
+      setKeyVal(input, value);
     },
     'quick-cash'(btn) {
       const input = document.getElementById('cash-input');
       if (!input) return;
       const amount = btn.dataset.amount;
       const total = priceCart(state.cart, state.cartDiscount, state.settings).totalSen;
-      if (amount === 'clear') input.value = '';
-      else if (amount === 'exact') input.value = formatPlain(total);
+      let next = '';
+      if (amount === 'clear') next = '';
+      else if (amount === 'exact') next = formatPlain(total);
       else {
-        const current = parseMoneyToSen(input.value.trim() || '0') || 0;
-        const next = current + Number(amount);
-        if (next > 100000000) return;
-        input.value = formatPlain(next);
+        const current = parseMoneyToSen(keyVal(input).trim() || '0') || 0;
+        const sum = current + Number(amount);
+        if (sum > 100000000) return;
+        next = formatPlain(sum);
       }
-      input.dispatchEvent(new Event('input', { bubbles: true }));
+      setKeyVal(input, next);
     },
     'save-sale': saveSale,
     'close-modal': closeModal,

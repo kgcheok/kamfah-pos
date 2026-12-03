@@ -169,26 +169,27 @@ async function main() {
     await page.locator('[data-action="tap-product"]', { hasText: 'Grower Pellets' }).click();
     await page.locator('[data-action="tap-product"]', { hasText: 'Grower Pellets' }).click();
     await page.locator('[data-testid="cart-line"]', { hasText: 'Grower Pellets' }).locator('[data-action="open-line-discount"]').click();
-    await page.fill('#disc-value', '5');
+    await page.click('[data-action="key"][data-key="5"]');
     await page.click('#save-discount');
     assert.match(await page.locator('[data-testid="cart-line"]', { hasText: 'Grower Pellets' }).innerText(), /RM 165\.00/);
     assert.match(await page.locator('[data-testid="cart-line"]', { hasText: 'Grower Pellets' }).innerText(), /RM 5\.00/);
 
     await page.locator('[data-action="tap-product"]', { hasText: 'Fish Feed Mash' }).click();
-    await page.fill('#kg-weight', '1.5');
-    assert.equal(await page.locator('#kg-amount').inputValue(), '6.75');
+    for (const key of ['1', '.', '5']) await page.click(`[data-action="key"][data-key="${key}"]`);
+    assert.equal(await page.locator('#kg-amount').getAttribute('data-value'), '6.75');
     assert.match(await text(page, '[data-testid="kg-total"]'), /1\.500 kg/);
     await page.click('#kg-add');
 
     await page.locator('[data-action="tap-product"]', { hasText: 'Fish Feed Mash' }).click();
-    await page.fill('#kg-amount', '10');
-    assert.equal(await page.locator('#kg-weight').inputValue(), '2.222');
+    await page.click('#kg-amount');
+    for (const key of ['1', '0']) await page.click(`[data-action="key"][data-key="${key}"]`);
+    assert.equal(await page.locator('#kg-weight').getAttribute('data-value'), '2.222');
     assert.match(await text(page, '[data-testid="kg-total"]'), /RM 10\.00/);
     await page.click('#kg-add');
 
     await page.click('[data-action="open-cart-discount"]');
     await page.click('[data-action="disc-mode"][data-mode="percent"]');
-    await page.fill('#disc-value', '10');
+    for (const key of ['1', '0']) await page.click(`[data-action="key"][data-key="${key}"]`);
     await page.click('#save-discount');
     assert.equal(await text(page, '[data-testid="cart-total"]'), 'RM 163.57');
     const cartText = await page.locator('.cart').innerText();
@@ -223,13 +224,13 @@ async function main() {
     assert.ok(pay.height >= 48, 'pay button');
     await page.click('[data-action="open-pay"]');
     await page.click('[data-action="quick-cash"][data-amount="exact"]');
-    assert.equal(await page.locator('#cash-input').inputValue(), '163.57');
+    assert.equal(await page.locator('#cash-input').getAttribute('data-value'), '163.57');
     assert.match(await text(page, '[data-testid="change-due"]'), /Change RM 0\.00/);
     await page.click('[data-action="quick-cash"][data-amount="clear"]');
     for (const key of ['2', '0', '0']) {
       await page.click(`[data-action="key"][data-key="${key}"]`);
     }
-    assert.equal(await page.locator('#cash-input').inputValue(), '200');
+    assert.equal(await page.locator('#cash-input').getAttribute('data-value'), '200');
     assert.match(await text(page, '[data-testid="change-due"]'), /Change RM 36\.43/);
     await page.click('#save-sale');
     await page.locator('[data-testid="receipt"]').waitFor();
