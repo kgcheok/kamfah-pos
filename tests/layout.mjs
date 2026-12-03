@@ -99,7 +99,7 @@ async function addCart(page) {
   await page.locator('[data-action="tap-product"]', { hasText: 'Grower Pellets' }).click();
   await page.locator('[data-action="tap-product"]', { hasText: 'Grower Pellets' }).click();
   await page.locator('[data-action="tap-product"]', { hasText: 'Fish Feed Mash' }).click();
-  await page.fill('#kg-weight', '1.5');
+  for (const key of ['1', '.', '5']) await page.click(`[data-action="key"][data-key="${key}"]`);
   await page.click('#kg-add');
 }
 
