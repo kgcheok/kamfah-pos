@@ -800,6 +800,9 @@ function productCard(product, showCategory) {
         esc(p.name) + '</strong><small>' + esc(p.category) + ' · ' + unit + '</small></span><strong class="num">' + formatRM(p.priceSen) + '</strong></button>';
     }).join('');
     return '<section class="view scroll"><div class="page"><div class="page-head"><h1>Products</h1><button type="button" class="primary" data-action="new-product">Add product</button></div>' +
+      '<div class="row-actions"><button type="button" class="ghost" data-action="export-product-list">Export products</button>' +
+      '<button type="button" class="ghost" data-action="pick-product-import">Import products</button></div>' +
+      '<input id="product-import-file" type="file" accept=".json,.csv,application/json,text/csv" hidden>' +
       chips('products', state.productCategory) + (rows || '<p class="empty">No products yet.</p>') + datalist() + '</div></section>';
   }
 
@@ -898,10 +901,14 @@ function productCard(product, showCategory) {
       '<button type="button" class="ghost" data-action="test-print">Test page</button></div>' +
       '<h2>Export and backup</h2>' +
       '<p class="help">Sales stay on this phone. Download a backup at least once a week and keep the file somewhere else. Restoring replaces everything on this device.</p>' +
-      '<div class="row-actions"><button type="button" class="ghost" data-action="export-products">Export products (CSV)</button>' +
+      '<p class="help">Export products copies the list to another phone. Import updates names and prices. Sales, receipts and Z-reports are not changed.</p>' +
+      '<div class="row-actions"><button type="button" class="ghost" data-action="export-product-list">Export products</button>' +
+      '<button type="button" class="ghost" data-action="pick-product-import">Import products</button>' +
+      '<button type="button" class="ghost" data-action="export-products">Export products (CSV)</button>' +
       '<button type="button" class="ghost" data-action="export-sales">Export sales (CSV)</button>' +
       '<button type="button" class="ghost" data-action="backup">Download backup</button>' +
       '<button type="button" class="ghost" data-action="pick-restore">Restore backup</button></div>' +
+      '<input id="product-import-file" type="file" accept=".json,.csv,application/json,text/csv" hidden>' +
       '<input id="restore-file" type="file" accept="application/json,.json" hidden></div></section>';
   }
 
@@ -1359,11 +1366,228 @@ function productCard(product, showCategory) {
   }
 
   function productsCsv() {
-    const rows = [['name', 'category', 'pricing', 'price_rm']];
+    const rows = [['name', 'category', 'pricing', 'price_rm', 'id']];
     sortedProducts().forEach((product) => {
-      rows.push([product.name, product.category, product.pricingType === 'bag' ? 'per bag' : 'per kg', formatPlain(product.priceSen)]);
+      rows.push([product.name, product.category, product.pricingType === 'bag' ? 'per bag' : 'per kg', formatPlain(product.priceSen), product.id]);
     });
     return toCsv(rows);
+  }
+
+  function productsFileObject() {
+    return {
+      app: 'kamfah-pos',
+      kind: 'products',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      products: sortedProducts().map((product) => ({
+        id: product.id,
+        name: product.name,
+        category: product.category,
+        pricingType: product.pricingType,
+        priceSen: product.priceSen
+      }))
+    };
+  }
+
+  function parseCsvTable(text) {
+    const src = String(text).replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+    const rows = [];
+    let row = [];
+    let cell = '';
+    let quoted = false;
+    for (let i = 0; i < src.length; i++) {
+      const ch = src[i];
+      if (quoted) {
+        if (ch === '"') {
+          if (src[i + 1] === '"') { cell += '"'; i += 1; }
+          else quoted = false;
+        } else cell += ch;
+      } else if (ch === '"') quoted = true;
+      else if (ch === ',') { row.push(cell); cell = ''; }
+      else if (ch === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+      else cell += ch;
+    }
+    if (cell.length || row.length) { row.push(cell); rows.push(row); }
+    return rows.filter((line) => line.some((value) => String(value).trim()));
+  }
+
+  function normalizeProduct(raw, index) {
+    const name = clip(raw.name, 80);
+    const category = clip(raw.category, 40);
+    const pricing = String(raw.pricingType || raw.pricing || '').trim().toLowerCase();
+    const pricingType = pricing === 'bag' || pricing === 'per bag' || pricing === 'per bag/pack' ? 'bag'
+      : pricing === 'kg' || pricing === 'per kg' ? 'kg' : '';
+    let priceSen = null;
+    if (raw.priceSen != null && raw.priceSen !== '' && Number.isFinite(Number(raw.priceSen))) priceSen = Math.round(Number(raw.priceSen));
+    else if (raw.price_rm != null && raw.price_rm !== '') priceSen = parseMoneyToSen(String(raw.price_rm).trim());
+    else if (raw.price != null && raw.price !== '') priceSen = parseMoneyToSen(String(raw.price).trim());
+    if (!name || !category || !pricingType || priceSen == null || priceSen <= 0 || priceSen > 100000000) {
+      return { error: 'Row ' + (index + 1) + ' needs a name, category, bag or kg price, and a price above zero.' };
+    }
+    return { id: raw.id ? String(raw.id).trim() : '', name: name, category: category, pricingType: pricingType, priceSen: priceSen };
+  }
+
+  function readProductFile(text) {
+    const body = String(text || '').replace(/^\uFEFF/, '').trim();
+    if (!body) return { error: 'That file is empty.' };
+    let rows = null;
+    if (body[0] === '{' || body[0] === '[') {
+      let data;
+      try { data = JSON.parse(body); }
+      catch (err) { return { error: 'That file is not valid JSON.' }; }
+      rows = Array.isArray(data) ? data : data && data.products;
+      if (!Array.isArray(rows)) return { error: 'This file has no product list.' };
+    } else {
+      const table = parseCsvTable(body);
+      if (!table.length) return { error: 'This CSV has no rows.' };
+      const header = table[0].map((value) => String(value).trim().toLowerCase());
+      const need = ['name', 'category', 'pricing', 'price_rm'];
+      if (need.some((key) => header.indexOf(key) === -1)) return { error: 'This CSV needs name, category, pricing, and price_rm columns.' };
+      rows = table.slice(1).map((line) => {
+        const raw = {};
+        header.forEach((key, i) => { raw[key] = line[i] == null ? '' : line[i]; });
+        return raw;
+      });
+    }
+    const products = [];
+    const seen = new Set();
+    for (let i = 0; i < rows.length; i++) {
+      const item = normalizeProduct(rows[i], i);
+      if (item.error) return { error: item.error };
+      if (item.id) {
+        if (seen.has(item.id)) return { error: 'This file lists the same product more than once.' };
+        seen.add(item.id);
+      }
+      products.push(item);
+    }
+    if (!products.length) return { error: 'This file has no products.' };
+    return { products: products };
+  }
+
+  function planProductImport(products) {
+    const byId = new Map(state.products.map((product) => [product.id, product]));
+    const used = new Set();
+    const added = [];
+    const updated = [];
+    const unchanged = [];
+    products.forEach((item) => {
+      let local = item.id ? byId.get(item.id) : null;
+      if (local && used.has(local.id)) local = null;
+      if (!local && !item.id) {
+        const matches = state.products.filter((product) => !used.has(product.id) && product.name === item.name && product.category === item.category && product.pricingType === item.pricingType);
+        if (matches.length === 1) local = matches[0];
+      }
+      if (!local) {
+        added.push({ id: item.id || uid(), name: item.name, category: item.category, pricingType: item.pricingType, priceSen: item.priceSen });
+        return;
+      }
+      used.add(local.id);
+      const same = local.name === item.name && local.category === item.category && local.pricingType === item.pricingType && local.priceSen === item.priceSen;
+      const next = { id: local.id, name: item.name, category: item.category, pricingType: item.pricingType, priceSen: item.priceSen };
+      if (same) unchanged.push(next);
+      else updated.push(next);
+    });
+    const removed = state.products.filter((product) => !used.has(product.id));
+    return { added: added, updated: updated, unchanged: unchanged, removed: removed };
+  }
+
+  function writeProductChanges(puts, deleteIds) {
+    return openDatabase().then((db) => new Promise((resolve, reject) => {
+      const tx = db.transaction('products', 'readwrite');
+      const store = tx.objectStore('products');
+      deleteIds.forEach((id) => store.delete(id));
+      puts.forEach((product) => store.put(product));
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    }));
+  }
+
+  function openImportPreview(plan) {
+    state.importPlan = plan;
+    const lines = []
+      .concat(plan.added.map((product) => 'New · ' + product.name + ' · ' + formatRM(product.priceSen)))
+      .concat(plan.updated.map((product) => 'Update · ' + product.name + ' · ' + formatRM(product.priceSen)))
+      .slice(0, 8);
+    const list = lines.length ? '<ul class="plain">' + lines.map((line) => '<li>' + esc(line) + '</li>').join('') + '</ul>' : '';
+    openModal(
+      '<button class="backdrop" type="button" data-action="close-modal" aria-label="Close"></button>' +
+      '<div class="modal-card" role="dialog" aria-modal="true" data-testid="import-preview">' +
+      '<h2>Import products</h2>' +
+      '<p class="due" data-testid="import-summary"><strong>' + plan.added.length + ' new, ' + plan.updated.length + ' updated, ' + plan.unchanged.length + ' unchanged</strong></p>' +
+      list +
+      '<p class="help">Sales, receipts and Z-reports on this device stay as they are.' +
+      (plan.removed.length ? ' Replace all also removes ' + plan.removed.length + ' products that are not in this file.' : '') + '</p>' +
+      '<button type="button" class="primary" data-action="apply-product-import" data-mode="merge">Add and update</button>' +
+      '<button type="button" class="danger" data-action="apply-product-import" data-mode="replace">Replace all products</button>' +
+      '<button type="button" class="ghost" data-action="close-modal">Cancel</button></div>'
+    );
+  }
+
+  async function shareOrDownload(filename, content, type) {
+    const blob = new Blob([content], { type: type });
+    const file = new File([blob], filename, { type: type });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: filename });
+        toast('Products file shared');
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+    }
+    download(filename, content, type);
+  }
+
+  async function exportProductList() {
+    await shareOrDownload('kamfah-products-' + todayKey() + '.json', JSON.stringify(productsFileObject(), null, 2), 'application/json');
+  }
+
+  async function onProductImportFile(file) {
+    if (!file) return;
+    let parsed;
+    try { parsed = readProductFile(await file.text()); }
+    catch (err) { showError('Cannot import', 'That file could not be read.'); return; }
+    if (parsed.error) { showError('Cannot import', parsed.error); return; }
+    openImportPreview(planProductImport(parsed.products));
+  }
+
+  async function applyProductImport(btn) {
+    const plan = state.importPlan;
+    if (!plan) return;
+    const replace = btn.dataset.mode === 'replace';
+    if (replace) {
+      const ok = await askConfirm({
+        title: 'Replace all products?',
+        body: plan.removed.length + ' products that are not in this file will be removed. Sales, receipts and Z-reports stay.',
+        confirmLabel: 'Replace products',
+        danger: true
+      });
+      if (!ok) { openImportPreview(plan); return; }
+    }
+    const now = new Date().toISOString();
+    const puts = [];
+    plan.added.forEach((item) => puts.push({ id: item.id, name: item.name, category: item.category, pricingType: item.pricingType, priceSen: item.priceSen, createdAt: now }));
+    plan.updated.forEach((item) => {
+      const local = state.products.find((product) => product.id === item.id) || {};
+      if (local.pricingType && local.pricingType !== item.pricingType) {
+        state.cart = state.cart.filter((line) => line.productId !== item.id);
+      }
+      puts.push({ id: item.id, name: item.name, category: item.category, pricingType: item.pricingType, priceSen: item.priceSen, createdAt: local.createdAt || now });
+    });
+    const deleteIds = replace ? plan.removed.map((product) => product.id) : [];
+    await writeProductChanges(puts, deleteIds);
+    const byId = new Map(state.products.map((product) => [product.id, product]));
+    deleteIds.forEach((id) => byId.delete(id));
+    puts.forEach((product) => byId.set(product.id, product));
+    state.products = [...byId.values()];
+    if (replace) {
+      const keep = new Set(state.products.map((product) => product.id));
+      state.cart = state.cart.filter((line) => keep.has(line.productId));
+    }
+    state.importPlan = null;
+    closeModal();
+    render();
+    toast(replace ? 'Products replaced' : 'Products imported');
   }
 
   function salesCsv() {
@@ -1985,6 +2209,12 @@ function productCard(product, showCategory) {
     'print-58'() { printViaBrowser('58'); },
     'print-a4'() { printViaBrowser('a4'); },
     'export-products'() { download('kamfah-products-' + todayKey() + '.csv', productsCsv(), 'text/csv;charset=utf-8'); },
+    'export-product-list': exportProductList,
+    'pick-product-import'() {
+      const input = document.getElementById('product-import-file');
+      if (input) input.click();
+    },
+    'apply-product-import': applyProductImport,
     'export-sales'() { download('kamfah-sales-' + todayKey() + '.csv', salesCsv(), 'text/csv;charset=utf-8'); },
     backup() { download('kamfah-backup-' + todayKey() + '.json', JSON.stringify(backupObject(), null, 2), 'application/json'); },
     'pick-restore'() {
@@ -2034,6 +2264,11 @@ function productCard(product, showCategory) {
         const file = e.target.files && e.target.files[0];
         e.target.value = '';
         onRestoreFile(file);
+      }
+      if (e.target.id === 'product-import-file') {
+        const file = e.target.files && e.target.files[0];
+        e.target.value = '';
+        onProductImportFile(file);
       }
     });
     document.body.addEventListener('focusin', (e) => {

@@ -209,6 +209,7 @@ h2.group-title { font-size: 13px; letter-spacing: 0.04em; text-transform: upperc
 }
 .warn { background: var(--red-soft); color: var(--red); border-radius: 12px; padding: 10px 12px; }
 .help { color: var(--muted); margin: 0; }
+ul.plain { margin: 0; padding-left: 18px; }
 .formula { color: var(--muted); margin: 0; }
 
 .hist, .sum-row {

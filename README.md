@@ -27,6 +27,18 @@ Use the home-screen icon, not a bookmark. The phone can be portrait. A tablet ca
 4. Enter the price and tap **Save product**.
 5. Tap a product later to change or delete it. Old receipts keep the old name and price.
 
+## Copy the product list to another phone
+
+Key the products in once, then copy the list. Sales on each phone stay on that phone.
+
+1. On the phone that has the products, tap **Products**, then **Export products**. The same buttons are in **Settings**.
+2. On Android, Chrome can share the file. Choose Google Drive and save it. The file is named `kamfah-products-YYYY-MM-DD.json`. On a computer it downloads instead.
+3. On the other phone, tap **Import products** and choose that file.
+4. Read the summary: how many products are new, updated, or unchanged. Tap **Add and update**.
+5. **Replace all products** removes products that are not in the file. It asks again before it does that.
+
+Receipts and the Z-report are not changed. You can also import **Export products (CSV)**. A CSV without ids matches a product with the same name, category, and bag or kg price.
+
 ## Make a sale
 
 1. Tap **Sale**.
