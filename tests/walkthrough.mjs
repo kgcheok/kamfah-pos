@@ -204,6 +204,9 @@ async function main() {
     const wideCat = await page.locator('.catalog').boundingBox();
     const wideCart = await page.locator('.cart').boundingBox();
     assert.ok(wideCart.x >= wideCat.x + wideCat.width - 4, 'tablet puts the cart beside the products');
+    const wideNav = await page.locator('.tabbar').boundingBox();
+    assert.ok(wideNav.x + wideNav.width <= wideCat.x + 4, 'nav rail stays left of the products');
+    assert.ok(wideCat.width > 240, 'products keep a usable width');
     await page.setViewportSize({ width: 1280, height: 800 });
     const deskCart = await page.locator('.cart').boundingBox();
     const deskCat = await page.locator('.catalog').boundingBox();
