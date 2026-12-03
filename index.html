@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#134d32">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Kamfah">
+  <title>Kamfah Resources</title>
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="mark" aria-hidden="true">K</span>
+        <div>
+          <strong>Kamfah Resources</strong>
+          <small id="top-date"></small>
+        </div>
+      </div>
+      <div class="top-total" id="top-total" data-testid="today-total"></div>
+    </header>
+    <main id="main"><p class="empty">Opening the register…</p></main>
+    <nav class="tabbar" aria-label="Sections">
+      <button type="button" data-action="go" data-view="sale">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z"/></svg>
+        <span>Sale</span>
+      </button>
+      <button type="button" data-action="go" data-view="products">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5 12 4l8 3.5V17l-8 3.5L4 17V7.5zm8 1.2L7.2 6.8 12 4.8l4.8 2-4.8 1.9zM6 9.2v6.3l5 2.2v-6.3L6 9.2zm7 8.5 5-2.2V9.2l-5 2.2v6.3z"/></svg>
+        <span>Products</span>
+      </button>
+      <button type="button" data-action="go" data-view="history">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7V3zm7 1.5V9h4.5L14 4.5zM9 12h8v1.6H9V12zm0 3.2h8v1.6H9v-1.6zm0 3.2h5.5V20H9v-1.6z"/></svg>
+        <span>History</span>
+      </button>
+      <button type="button" data-action="go" data-view="reports">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19h14v2H5v-2zM6 16h3V9H6v7zm5 0h3V5h-3v11zm5 0h3v-6h-3v6z"/></svg>
+        <span>Reports</span>
+      </button>
+      <button type="button" data-action="go" data-view="settings">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10v2H4V7zm12 0h4v2h-4V7zM4 15h6v2H4v-2zm8 0h8v2h-8v-2zM9 5h2v6H9V5zm6 8h2v6h-2v-6z"/></svg>
+        <span>Settings</span>
+      </button>
+    </nav>
+  </div>
+  <div id="modal" class="modal" hidden></div>
+  <div id="toast" class="toast" role="status" hidden></div>
+  <script src="app.js"></script>
+</body>
+</html>
