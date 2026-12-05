@@ -50,17 +50,20 @@ Receipts and the Z-report are not changed. You can also import **Export products
 
 ## Print a receipt
 
-On the receipt, choose one:
+**Settings → Receipt printer** chooses what the green button does. It starts on **Label printer 4x6 (share image)**.
 
-- **Bluetooth** — sends the slip to a paired 58 mm printer.
-- **Print 58 mm** — the phone’s normal print window, laid out for 58 mm paper.
-- **Print A4** — the same slip on an A4 page.
+The shop printer is a Phomemo / Aimo **D520BT**. It is a 4×6 inch (101.6 × 152.4 mm) label printer. It speaks Bluetooth Classic only, so the browser cannot print to it. Labelife on the phone can.
 
-To pair a printer: **Settings → Pair printer**, choose the printer once, then **Test page**. The phone remembers it.
+1. Open the receipt and tap **Share to printer**.
+2. The register draws the same receipt as a black-on-white picture, 812 × 1218 pixels (203 dpi, about a 4 mm margin). A long receipt becomes page 1, page 2, and so on.
+3. On Android, pick **Labelife** in the share sheet. In Labelife, print that image at 4×6 inches.
+4. If the phone cannot share a file, the picture is saved instead. The screen says **Open Labelife and print the saved image.**
 
-Bluetooth printing needs **Chrome on Android** and a printer that speaks **Bluetooth Low Energy**. Many cheap printers are “classic” Bluetooth only. Chrome cannot talk to those. If pairing or printing fails, the screen says why. Use **Print 58 mm** or **Print A4** instead.
+**58 mm Bluetooth (Chrome only)** is for a different printer: Chrome on Android, Bluetooth Low Energy, 58 mm ESC/POS. The D520BT cannot use it. Pairing and the Bluetooth error stay under that choice only.
 
-Past receipts are under **History**. Open one to print it again.
+**Browser print** makes **Print 58 mm** the green button. **Print A4** is always there as well.
+
+Past receipts are under **History**. Open one to share or print it again. A refund uses the same button.
 
 ## Refund
 
@@ -77,7 +80,7 @@ You can refund a whole sale or only some lines. Refund the rest later if you nee
 2. Check the date, the totals, and the product lines.
 3. Tap **Close day**.
 
-Closing locks that day into a Z-report. You cannot add more sales for a closed day. Tap **Print Z-report** for a 58 mm copy. Gross, discounts, refunds, net, and cash expected are on it. With only cash payments, cash expected matches the net.
+Closing locks that day into a Z-report. You cannot add more sales for a closed day. Tap **Print Z-report**. The green button follows the receipt printer setting, so the label printer shares a 4×6 image named `kamfah-z-YYYY-MM-DD.png`. Gross, discounts, refunds, net, and cash expected are on it. With only cash payments, cash expected matches the net.
 
 **Net = gross − discounts − refunds.** SST and service charge are off unless you turn them on in Settings. Leave them off.
 

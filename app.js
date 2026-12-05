@@ -28,7 +28,8 @@
     serviceBp: 0,
     nextReceipt: 1,
     printerId: '',
-    printerName: ''
+    printerName: '',
+    receiptPrinter: 'label'
   };
 
   const state = {
@@ -874,8 +875,13 @@ function productCard(product, showCategory) {
       (detail ? '<small>' + esc(detail) + '</small>' : '') + '</div><strong class="num">' + esc(amount) + '</strong></article>';
   }
 
+  function printerChoice(mode, label, current) {
+    return '<button type="button" class="ghost printer-choice' + (current === mode ? ' on' : '') + '" data-action="set-printer-mode" data-mode="' + mode + '">' + label + '</button>';
+  }
+
   function settingsHtml() {
     const s = state.settings;
+    const mode = s.receiptPrinter || 'label';
     return '<section class="view scroll"><div class="page"><h1>Settings</h1>' +
       '<form data-submit="save-settings">' +
       '<p class="help">The receipt name is always Kamfah Resources. Prices you type are what the customer pays. Leave SST and service charge off unless you have been told to use them.</p>' +
@@ -888,12 +894,20 @@ function productCard(product, showCategory) {
       '<label class="check"><input id="service-enabled" type="checkbox"' + (s.serviceEnabled ? ' checked' : '') + '> Charge service</label>' +
       '<label class="field">Service charge %<input id="service-percent" data-decimals="2" inputmode="decimal" value="' + esc(s.serviceBp ? formatBp(s.serviceBp) : '') + '"' + (s.serviceEnabled ? '' : ' disabled') + ' placeholder="0"></label>' +
       '<button type="submit" class="primary" id="save-settings">Save settings</button></form>' +
-      '<h2>Printer</h2>' +
-      '<p class="help">Chrome on Android can send receipts to a Bluetooth Low Energy (BLE) 58 mm printer. Classic Bluetooth printers are not supported by the browser. If Bluetooth printing fails, use Print 58 mm or Print A4.</p>' +
-      '<p id="printer-status">' + esc(printerStatusText()) + '</p>' +
-      '<div class="row-actions"><button type="button" class="primary" data-action="pair-printer">Pair printer</button>' +
-      '<button type="button" class="ghost" id="forget-printer" data-action="forget-printer"' + (s.printerId ? '' : ' hidden') + '>Forget printer</button>' +
-      '<button type="button" class="ghost" data-action="test-print">Test page</button></div>' +
+      '<h2>Receipt printer</h2>' +
+      '<p class="help">The green button on a receipt follows this choice. For the Phomemo label printer, share the picture and open it in Labelife.</p>' +
+      '<div class="choice-list">' +
+      printerChoice('label', 'Label printer 4x6 (share image)', mode) +
+      printerChoice('bluetooth', '58 mm Bluetooth (Chrome only)', mode) +
+      printerChoice('browser', 'Browser print', mode) +
+      '</div>' +
+      (mode === 'bluetooth'
+        ? '<p class="help">Chrome on Android can send a 58 mm slip to a Bluetooth Low Energy printer. Classic Bluetooth printers, including the D520BT, cannot be used this way.</p>' +
+          '<p id="printer-status">' + esc(printerStatusText()) + '</p>' +
+          '<div class="row-actions"><button type="button" class="primary" data-action="pair-printer">Pair printer</button>' +
+          '<button type="button" class="ghost" id="forget-printer" data-action="forget-printer"' + (s.printerId ? '' : ' hidden') + '>Forget printer</button>' +
+          '<button type="button" class="ghost" data-action="test-print">Test page</button></div>'
+        : '') +
       '<h2>Export and backup</h2>' +
       '<p class="help">Sales stay on this phone. Download a backup at least once a week and keep the file somewhere else. Restoring replaces everything on this device.</p>' +
       '<p class="help">Export products copies the list to another phone. Import updates names and prices. Sales, receipts and Z-reports are not changed.</p>' +
@@ -1042,20 +1056,39 @@ function productCard(product, showCategory) {
   function openPreview(opts) {
     state.previewBlocks = opts.blocks;
     state.previewSaleId = opts.sale ? opts.sale.id : '';
+    state.previewStem = opts.stem || (opts.sale ? 'kamfah-receipt-' + padReceipt(opts.sale.receiptNumber) : 'kamfah-receipt');
     const sale = opts.sale;
     const canRefund = sale && sale.type === 'sale' && refundableLines(sale).length && !closeFor(todayKey());
     const note = sale && sale.type === 'sale' ? refundNote(sale) : '';
     openModal(
       '<button class="backdrop" type="button" data-action="close-modal" aria-label="Close"></button>' +
       '<div class="modal-card preview-card" role="dialog" aria-modal="true"><div class="no-print"><h2>' + esc(opts.title) + '</h2>' + note +
-      '<p id="print-error" class="form-error" hidden></p><div class="row-actions">' +
-      '<button type="button" class="primary" data-action="print-bt">Bluetooth</button>' +
-      '<button type="button" class="ghost" data-action="print-58">Print 58 mm</button>' +
-      '<button type="button" class="ghost" data-action="print-a4">Print A4</button></div><div class="row-actions">' +
+      '<p id="print-error" class="form-error" hidden></p><p id="print-hint" class="help" hidden></p><div class="row-actions">' +
+      printActionsHtml() +
+      '</div><div class="row-actions">' +
       (canRefund ? '<button type="button" class="ghost" data-action="start-refund" data-id="' + esc(sale.id) + '">Refund</button>' : '') +
       '<button type="button" class="ghost" data-action="close-modal">Close</button></div></div>' +
       '<div class="preview-stage"><div class="receipt-paper" data-testid="receipt">' + blocksHtml(opts.blocks) + '</div></div></div>'
     );
+  }
+
+  function receiptPrinterMode() {
+    const mode = state.settings && state.settings.receiptPrinter;
+    if (mode === 'bluetooth' || mode === 'browser' || mode === 'label') return mode;
+    return 'label';
+  }
+
+  function printActionsHtml() {
+    const mode = receiptPrinterMode();
+    const share = '<button type="button" class="' + (mode === 'label' ? 'primary' : 'ghost') + '" data-action="share-label" data-testid="share-label">Share to printer</button>';
+    const slip = '<button type="button" class="' + (mode === 'browser' ? 'primary' : 'ghost') + '" data-action="print-58">Print 58 mm</button>';
+    const a4 = '<button type="button" class="ghost" data-action="print-a4">Print A4</button>';
+    const bluetooth = mode === 'bluetooth'
+      ? '<button type="button" class="primary" data-action="print-bt" data-testid="print-main">Bluetooth</button>'
+      : '';
+    if (mode === 'label') return share + slip + a4;
+    if (mode === 'browser') return slip + a4 + share;
+    return bluetooth + share + slip + a4;
   }
 
   function refundNote(sale) {
@@ -1349,6 +1382,211 @@ function productCard(product, showCategory) {
     }
     try { await writeChunks(characteristic, escposEncode(blocks)); }
     catch (err) { throw new Error('Printing failed while sending the receipt. ' + (err.message || '')); }
+  }
+
+  const LABEL_W = 812;
+  const LABEL_H = 1218;
+  const LABEL_MARGIN = 32;
+
+  function labelFont(size, bold) {
+    return (bold ? '700 ' : '400 ') + size + 'px sans-serif';
+  }
+
+  function wrapMeasured(ctx, text, maxWidth) {
+    const words = String(text || '').split(/\s+/).filter(Boolean);
+    if (!words.length) return [''];
+    const lines = [];
+    let cur = '';
+    words.forEach((word) => {
+      if (ctx.measureText(word).width > maxWidth) {
+        if (cur) { lines.push(cur); cur = ''; }
+        let piece = '';
+        for (let i = 0; i < word.length; i++) {
+          const next = piece + word.charAt(i);
+          if (ctx.measureText(next).width <= maxWidth) piece = next;
+          else {
+            if (piece) lines.push(piece);
+            piece = word.charAt(i);
+          }
+        }
+        cur = piece;
+        return;
+      }
+      const trial = cur ? cur + ' ' + word : word;
+      if (ctx.measureText(trial).width <= maxWidth) cur = trial;
+      else {
+        if (cur) lines.push(cur);
+        cur = word;
+      }
+    });
+    if (cur) lines.push(cur);
+    return lines;
+  }
+
+  function labelCanvas() {
+    const canvas = document.createElement('canvas');
+    canvas.width = LABEL_W;
+    canvas.height = LABEL_H;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, LABEL_W, LABEL_H);
+    ctx.fillStyle = '#000000';
+    ctx.textBaseline = 'top';
+    return { canvas: canvas, ctx: ctx };
+  }
+
+  function layoutLabel(blocks) {
+    const ctx = labelCanvas().ctx;
+    const width = LABEL_W - LABEL_MARGIN * 2;
+    const items = [];
+    (blocks || []).forEach((block) => {
+      if (block.t === 'rule') {
+        items.push({
+          h: 18,
+          draw(c, x, y, w) {
+            c.fillStyle = '#000000';
+            c.fillRect(x, y + 8, w, 2);
+          }
+        });
+        return;
+      }
+      if (block.t === 'center') {
+        const size = block.bold ? 48 : 32;
+        ctx.font = labelFont(size, block.bold);
+        const lines = wrapMeasured(ctx, block.text, width);
+        const step = size + 10;
+        items.push({
+          h: lines.length * step,
+          draw(c, x, y, w) {
+            c.fillStyle = '#000000';
+            c.font = labelFont(size, block.bold);
+            c.textAlign = 'center';
+            c.textBaseline = 'top';
+            lines.forEach((line, i) => c.fillText(line, Math.round(x + w / 2), y + i * step));
+          }
+        });
+        return;
+      }
+      if (block.t === 'pair') {
+        const size = block.bold ? 42 : 32;
+        ctx.font = labelFont(size, block.bold);
+        const right = String(block.right);
+        const rightW = ctx.measureText(right).width;
+        const leftLines = wrapMeasured(ctx, String(block.left), Math.max(80, width - rightW - 24));
+        const step = size + 10;
+        items.push({
+          h: leftLines.length * step,
+          draw(c, x, y, w) {
+            c.fillStyle = '#000000';
+            c.font = labelFont(size, block.bold);
+            c.textBaseline = 'top';
+            c.textAlign = 'left';
+            leftLines.forEach((line, i) => c.fillText(line, x, y + i * step));
+            c.textAlign = 'right';
+            c.fillText(right, x + w, y + (leftLines.length - 1) * step);
+          }
+        });
+        return;
+      }
+      if (block.t === 'text') {
+        const size = 32;
+        ctx.font = labelFont(size, false);
+        const lines = wrapMeasured(ctx, block.text, width);
+        const step = size + 10;
+        items.push({
+          h: lines.length * step,
+          draw(c, x, y, w) {
+            c.fillStyle = '#000000';
+            c.font = labelFont(size, false);
+            c.textAlign = 'left';
+            c.textBaseline = 'top';
+            lines.forEach((line, i) => c.fillText(line, x, y + i * step));
+          }
+        });
+      }
+    });
+    return items;
+  }
+
+  function packLabel(items, maxH) {
+    const pages = [];
+    let page = [];
+    let used = 0;
+    items.forEach((item) => {
+      if (page.length && used + item.h > maxH) {
+        pages.push(page);
+        page = [];
+        used = 0;
+      }
+      page.push(item);
+      used += item.h;
+    });
+    if (page.length) pages.push(page);
+    if (!pages.length) pages.push([]);
+    return pages;
+  }
+
+  function renderLabelCanvases(blocks) {
+    const items = layoutLabel(blocks);
+    const inner = LABEL_H - LABEL_MARGIN * 2;
+    let pages = packLabel(items, inner);
+    if (pages.length > 1) pages = packLabel(items, inner - 44);
+    const width = LABEL_W - LABEL_MARGIN * 2;
+    return pages.map((page, index) => {
+      const made = labelCanvas();
+      let y = LABEL_MARGIN;
+      page.forEach((item) => {
+        item.draw(made.ctx, LABEL_MARGIN, y, width);
+        y += item.h;
+      });
+      if (pages.length > 1) {
+        made.ctx.fillStyle = '#000000';
+        made.ctx.font = labelFont(28, false);
+        made.ctx.textAlign = 'center';
+        made.ctx.textBaseline = 'top';
+        made.ctx.fillText('Page ' + (index + 1) + ' / ' + pages.length, LABEL_W / 2, LABEL_H - LABEL_MARGIN - 28);
+      }
+      return made.canvas;
+    });
+  }
+
+  function canvasToBlob(canvas) {
+    return new Promise((resolve, reject) => {
+      canvas.toBlob((blob) => {
+        if (blob) resolve(blob);
+        else reject(new Error('Could not make the label image.'));
+      }, 'image/png');
+    });
+  }
+
+  async function onShareLabel() {
+    const hint = document.getElementById('print-hint');
+    const box = document.getElementById('print-error');
+    if (box) box.hidden = true;
+    if (hint) hint.hidden = true;
+    const canvases = renderLabelCanvases(state.previewBlocks || []);
+    const stem = state.previewStem || 'kamfah-receipt';
+    const files = [];
+    for (let i = 0; i < canvases.length; i++) {
+      const blob = await canvasToBlob(canvases[i]);
+      const name = canvases.length === 1 ? stem + '.png' : stem + '-' + (i + 1) + '.png';
+      files.push(new File([blob], name, { type: 'image/png' }));
+    }
+    if (navigator.canShare && navigator.canShare({ files: files })) {
+      try {
+        await navigator.share({ files: files, title: stem });
+        if (hint) hint.hidden = true;
+        toast('Choose Labelife to print.');
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+    }
+    files.forEach((file) => download(file.name, file, 'image/png'));
+    if (hint) {
+      hint.hidden = false;
+      hint.textContent = 'Open Labelife and print the saved image.';
+    }
   }
 
   function printViaBrowser(mode) {
@@ -2212,16 +2450,28 @@ function productCard(product, showCategory) {
     'preview-z'() {
       const close = closeFor(state.reportDate || todayKey());
       if (!close) return;
-      openPreview({ title: 'Z-report ' + formatDateNice(close.businessDate), blocks: zBlocks(close), sale: null });
+      openPreview({
+        title: 'Z-report ' + formatDateNice(close.businessDate),
+        blocks: zBlocks(close),
+        sale: null,
+        stem: 'kamfah-z-' + close.businessDate
+      });
     },
     'history-all'() { state.historyDate = ''; render(); },
     'save-settings': saveSettings,
     'pair-printer': pairPrinter,
     'forget-printer': forgetPrinter,
+    'set-printer-mode'(btn) {
+      const mode = btn.dataset.mode;
+      if (mode !== 'label' && mode !== 'bluetooth' && mode !== 'browser') return;
+      if (mode === receiptPrinterMode()) return;
+      return putSettings({ receiptPrinter: mode }).then(() => render());
+    },
     'test-print'() {
       openPreview({
         title: 'Printer test',
         sale: null,
+        stem: 'kamfah-printer-test',
         blocks: [
           { t: 'center', text: SHOP, bold: true },
           { t: 'center', text: 'Printer test', bold: true },
@@ -2232,6 +2482,7 @@ function productCard(product, showCategory) {
       });
     },
     'print-bt': onBluetoothPrint,
+    'share-label': onShareLabel,
     'print-58'() { printViaBrowser('58'); },
     'print-a4'() { printViaBrowser('a4'); },
     'export-products'() { download('kamfah-products-' + todayKey() + '.csv', productsCsv(), 'text/csv;charset=utf-8'); },
@@ -2336,6 +2587,8 @@ function productCard(product, showCategory) {
       parsePercentToBp: parsePercentToBp,
       escposEncode: escposEncode,
       saleBlocks: saleBlocks,
+      renderLabelCanvases: renderLabelCanvases,
+      zBlocks: zBlocks,
       pairLine: pairLine,
       summarize: summarize,
       computeRefundMoney: computeRefundMoney,

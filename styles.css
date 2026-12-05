@@ -167,7 +167,9 @@ h2.group-title { font-size: 13px; letter-spacing: 0.04em; text-transform: upperc
   border: 1px solid var(--line);
 }
 .chips button { flex: 0 0 auto; min-height: 40px; border-radius: 999px; }
-.chips button.on, .seg button.on { background: var(--green-dark); color: white; border-color: var(--green-dark); }
+.chips button.on, .seg button.on, .printer-choice.on { background: var(--green-dark); color: white; border-color: var(--green-dark); }
+.choice-list { display: flex; flex-direction: column; gap: 8px; }
+.printer-choice { width: 100%; text-align: left; }
 .primary { background: var(--green-dark); color: white; border: 0; }
 .danger { background: var(--red); color: white; border: 0; }
 .ghost.tiny { min-height: 44px; padding: 8px 10px; font-size: 14px; font-weight: 650; }

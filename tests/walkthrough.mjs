@@ -116,7 +116,9 @@ async function main() {
     await page.click('[data-action="go"][data-view="settings"]');
     assert.equal(await page.locator('#sst-enabled').isChecked(), false);
     assert.equal(await page.locator('#service-enabled').isChecked(), false);
-    assert.match(await page.locator('main').innerText(), /Classic Bluetooth/);
+    assert.match(await page.locator('main').innerText(), /Labelife/);
+    assert.match(await page.locator('.printer-choice.on').innerText(), /Label printer 4x6/);
+    assert.equal(await page.locator('[data-action="pair-printer"]').count(), 0);
     await page.fill('#shop-address', 'Lot 8, Jalan Perindustrian\n81100 Johor Bahru');
     await page.fill('#shop-phone', '012-345 6789');
     await page.fill('#shop-footer', 'Terima kasih');
@@ -128,11 +130,16 @@ async function main() {
     console.log('Web Bluetooth present:', hasBluetooth);
     if (!hasBluetooth) {
       log('pair error');
+      await page.click('[data-action="set-printer-mode"][data-mode="bluetooth"]');
+      await page.locator('[data-action="pair-printer"]').waitFor();
+      assert.match(await page.locator('main').innerText(), /Classic Bluetooth/);
       await page.click('[data-action="pair-printer"]');
       await page.locator('.modal-card').waitFor();
       assert.match(await page.locator('.modal-card').innerText(), /Web Bluetooth/);
       await page.click('[data-action="close-modal"]');
       await page.locator('#modal').waitFor({ state: 'hidden' });
+      await page.click('[data-action="set-printer-mode"][data-mode="label"]');
+      assert.equal(await page.locator('[data-action="pair-printer"]').count(), 0);
     }
 
     log('products');
@@ -260,14 +267,51 @@ async function main() {
     await page.click('[data-action="print-a4"]');
     const printed = await page.evaluate(() => window.__printed);
     assert.deepEqual(printed, ['58', 'a4']);
+    assert.equal(await page.locator('[data-action="print-bt"]').count(), 0);
+    assert.notEqual(await page.locator('#print-error').getAttribute('hidden'), null);
+    await page.evaluate(() => {
+      window.__shared = [];
+      navigator.canShare = (data) => !!(data && data.files && data.files.length);
+      navigator.share = async (data) => {
+        window.__shared = await Promise.all(data.files.map(async (file) => {
+          const bytes = new Uint8Array(await file.arrayBuffer());
+          return { name: file.name, type: file.type, w: pngSize(bytes).w, h: pngSize(bytes).h };
+        }));
+      };
+      function pngSize(bytes) {
+        return {
+          w: (bytes[16] << 24) | (bytes[17] << 16) | (bytes[18] << 8) | bytes[19],
+          h: (bytes[20] << 24) | (bytes[21] << 16) | (bytes[22] << 8) | bytes[23]
+        };
+      }
+    });
+    await page.click('[data-testid="share-label"]');
+    await page.waitForFunction(() => window.__shared && window.__shared.length >= 1);
+    const sharedReceipt = await page.evaluate(() => window.__shared);
+    assert.ok(sharedReceipt.length >= 1);
+    sharedReceipt.forEach((file, i) => {
+      const expected = sharedReceipt.length === 1 ? 'kamfah-receipt-0001.png' : 'kamfah-receipt-0001-' + (i + 1) + '.png';
+      assert.equal(file.name, expected);
+      assert.equal(file.type, 'image/png');
+      assert.equal(file.w, 812);
+      assert.equal(file.h, 1218);
+    });
 
     log('bluetooth error');
+    await page.locator('.no-print [data-action="close-modal"]').click();
+    await page.click('[data-action="go"][data-view="settings"]');
+    await page.click('[data-action="set-printer-mode"][data-mode="bluetooth"]');
+    await page.click('[data-action="go"][data-view="history"]');
+    await page.locator('[data-testid="history-row"]', { hasText: '#0001' }).click();
     await page.click('[data-action="print-bt"]');
     await page.locator('#print-error').waitFor({ state: 'visible', timeout: 8000 });
     const printError = (await page.locator('#print-error').innerText()).trim();
     console.log('Bluetooth print error:', printError);
     assert.ok(printError.length > 20);
     assert.match(printError, /Bluetooth|printer|Print 58/i);
+    await page.locator('.no-print [data-action="close-modal"]').click();
+    await page.click('[data-action="go"][data-view="settings"]');
+    await page.click('[data-action="set-printer-mode"][data-mode="label"]');
 
     const escpos = await page.evaluate(() => {
       const sale = window.__kamfah.getState().sales.find((row) => row.type === 'sale');
@@ -285,8 +329,6 @@ async function main() {
     assert.match(escpos.text, /163\.57/);
 
     log('refund');
-    await page.locator('.no-print [data-action="close-modal"]').click();
-    await page.locator('#modal').waitFor({ state: 'hidden' });
     await page.click('[data-action="go"][data-view="history"]');
     await page.locator('[data-testid="history-row"]', { hasText: '#0001' }).click();
     await page.click('[data-action="start-refund"]');
@@ -341,8 +383,17 @@ async function main() {
     assert.match(z, /154\.57/);
     assert.match(z, /Grower Pellets/);
     assert.match(z, /Fish Feed Mash/);
-    await page.evaluate(() => { document.getElementById('toast').hidden = true; });
+    await page.evaluate(() => { document.getElementById('toast').hidden = true; window.__shared = []; });
     await page.locator('[data-testid="receipt"]').screenshot({ path: path.join(SHOTS, 'z_report.png') });
+    await page.click('[data-testid="share-label"]');
+    await page.waitForFunction(() => window.__shared && window.__shared.length >= 1);
+    const sharedZ = await page.evaluate(() => window.__shared);
+    assert.ok(sharedZ.length >= 1);
+    sharedZ.forEach((file) => {
+      assert.match(file.name, sharedZ.length === 1 ? /^kamfah-z-\d{4}-\d{2}-\d{2}\.png$/ : /^kamfah-z-\d{4}-\d{2}-\d{2}-\d+\.png$/);
+      assert.equal(file.w, 812);
+      assert.equal(file.h, 1218);
+    });
     await page.locator('.no-print [data-action="close-modal"]').click();
 
     log('day locked');
