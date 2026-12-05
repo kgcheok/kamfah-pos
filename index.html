@@ -25,6 +25,34 @@
       <div class="top-total" id="top-total" data-testid="today-total"></div>
     </header>
     <main id="main"><p class="empty">Opening the register…</p></main>
+  <script>
+    (function () {
+      function esc(s) {
+        return String(s || '').replace(/[&<>"]/g, function (c) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+        });
+      }
+      function fail(msg) {
+        var main = document.getElementById('main');
+        if (!main || main.getAttribute('data-boot')) return;
+        var started = window.__kamfah && window.__kamfah.getState && window.__kamfah.getState().ready;
+        if (started) return;
+        main.setAttribute('data-boot', 'error');
+        main.innerHTML = '<div class="empty"><p><strong>Could not open the register.</strong></p><p>' +
+          esc(msg || 'This page did not finish starting.') +
+          '</p><p><button type="button" class="primary" onclick="location.reload()">Retry</button></p></div>';
+      }
+      window.addEventListener('error', function (ev) {
+        if (ev && ev.target && ev.target !== window) return;
+        fail((ev && ev.message) || 'The register script failed.');
+      });
+      window.addEventListener('unhandledrejection', function (ev) {
+        var reason = ev && ev.reason;
+        fail((reason && (reason.message || String(reason))) || 'The register script failed.');
+      });
+      setTimeout(function () { fail('Storage did not respond. In Chrome, allow this site to store data, then retry.'); }, 12000);
+    })();
+  </script>
     <nav class="tabbar" aria-label="Sections">
       <button type="button" data-action="go" data-view="sale">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z"/></svg>

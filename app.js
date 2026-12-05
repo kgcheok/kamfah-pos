@@ -246,8 +246,31 @@
 
   function openDatabase() {
     if (dbp) return dbp;
+    if (!window.indexedDB) {
+      return Promise.reject(new Error('This browser has no on-device storage (IndexedDB).'));
+    }
     dbp = new Promise((resolve, reject) => {
-      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      let settled = false;
+      const fail = (err) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        dbp = null;
+        reject(err instanceof Error ? err : new Error('Could not open the register database.'));
+      };
+      // Chrome on some Android phones, including Huawei, never calls success or error
+      // when the first database open races the service worker's cache install.
+      const timer = setTimeout(() => {
+        fail(new Error('Storage did not respond. In Chrome, allow this site to store data, then retry.'));
+      }, 6000);
+      let req;
+      try {
+        req = indexedDB.open(DB_NAME, DB_VERSION);
+      } catch (err) {
+        fail(err);
+        return;
+      }
+      req.onblocked = () => fail(new Error('Storage is blocked by another Kamfah tab. Close the other tabs and retry.'));
       req.onupgradeneeded = () => {
         const db = req.result;
         if (!db.objectStoreNames.contains('products')) db.createObjectStore('products', { keyPath: 'id' });
@@ -262,8 +285,16 @@
         }
         if (!db.objectStoreNames.contains('settings')) db.createObjectStore('settings', { keyPath: 'key' });
       };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => { dbp = null; reject(req.error); };
+      req.onsuccess = () => {
+        if (settled) {
+          try { req.result.close(); } catch (err) { /* timed out already */ }
+          return;
+        }
+        settled = true;
+        clearTimeout(timer);
+        resolve(req.result);
+      };
+      req.onerror = () => fail(req.error || new Error('Could not open the register database.'));
     });
     return dbp;
   }
@@ -2306,10 +2337,24 @@ function productCard(product, showCategory) {
   }
 
   function registerSW() {
-    if (!('serviceWorker' in navigator)) return;
-    navigator.serviceWorker.register('sw.js', { scope: './' }).catch((err) => {
+    try {
+      if (!('serviceWorker' in navigator)) return;
+      navigator.serviceWorker.register('sw.js', { scope: './' }).catch((err) => {
+        console.error('Service worker registration failed', err);
+      });
+    } catch (err) {
       console.error('Service worker registration failed', err);
-    });
+    }
+  }
+
+  function showBootError(err) {
+    const main = document.getElementById('main');
+    if (!main) return;
+    main.dataset.boot = 'error';
+    const message = err && err.message ? err.message : 'The register did not start.';
+    main.innerHTML = '<div class="empty"><p><strong>Could not open the register.</strong></p><p>' + esc(message) + '</p><p><button type="button" class="primary" id="boot-retry">Retry</button></p></div>';
+    const button = document.getElementById('boot-retry');
+    if (button) button.onclick = () => location.reload();
   }
 
   async function boot() {
@@ -2319,9 +2364,13 @@ function productCard(product, showCategory) {
       state.reportDate = todayKey();
       state.historyDate = todayKey();
       state.ready = true;
+      const main = document.getElementById('main');
+      if (main) main.dataset.boot = 'ok';
       render();
+      registerSW();
     } catch (err) {
-      document.getElementById('main').innerHTML = '<p class="empty">Could not open the register on this device. ' + esc(err.message || '') + '</p>';
+      console.error(err);
+      showBootError(err);
     }
   }
 
@@ -2344,7 +2393,6 @@ function productCard(product, showCategory) {
   }
 
   if (typeof document !== 'undefined') {
-    registerSW();
     bind();
     boot();
   }
