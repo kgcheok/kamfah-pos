@@ -290,7 +290,7 @@ async function main() {
     const sharedReceipt = await page.evaluate(() => window.__shared);
     assert.ok(sharedReceipt.length >= 1);
     sharedReceipt.forEach((file, i) => {
-      const expected = sharedReceipt.length === 1 ? 'kamfah-receipt-0001.png' : 'kamfah-receipt-0001-' + (i + 1) + '.png';
+      const expected = sharedReceipt.length === 1 ? 'kamfah-receipt-0001.png' : (i === 0 ? 'kamfah-receipt-0001.png' : 'kamfah-receipt-0001-p' + (i + 1) + '.png');
       assert.equal(file.name, expected);
       assert.equal(file.type, 'image/png');
       assert.equal(file.w, 812);
@@ -390,7 +390,7 @@ async function main() {
     const sharedZ = await page.evaluate(() => window.__shared);
     assert.ok(sharedZ.length >= 1);
     sharedZ.forEach((file) => {
-      assert.match(file.name, sharedZ.length === 1 ? /^kamfah-z-\d{4}-\d{2}-\d{2}\.png$/ : /^kamfah-z-\d{4}-\d{2}-\d{2}-\d+\.png$/);
+      assert.match(file.name, sharedZ.length === 1 ? /^kamfah-z-\d{4}-\d{2}-\d{2}\.png$/ : /^kamfah-z-\d{4}-\d{2}-\d{2}(-p\d+)?\.png$/);
       assert.equal(file.w, 812);
       assert.equal(file.h, 1218);
     });
