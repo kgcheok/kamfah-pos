@@ -1,7 +1,7 @@
 /* Offline shell for Kamfah Resources.
    Scope is the folder that contains this file, so GitHub Pages at /kamfah-pos/ works.
    Bump CACHE when shipping a new version of the register. */
-const CACHE = 'kamfah-pos-v5';
+const CACHE = 'kamfah-pos-v6';
 const ASSETS = [
   './',
   './index.html',

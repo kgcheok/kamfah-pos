@@ -1094,9 +1094,9 @@ function productCard(product, showCategory) {
     openModal(
       '<button class="backdrop" type="button" data-action="close-modal" aria-label="Close"></button>' +
       '<div class="modal-card preview-card" role="dialog" aria-modal="true"><div class="no-print"><h2>' + esc(opts.title) + '</h2>' + note +
-      '<p id="print-error" class="form-error" hidden></p><p id="print-hint" class="help" hidden></p><div class="row-actions">' +
+      '<p id="print-error" class="form-error" hidden></p><p id="print-hint" class="help" hidden></p>' +
       printActionsHtml() +
-      '</div><div class="row-actions">' +
+      '<div class="row-actions">' +
       (canRefund ? '<button type="button" class="ghost" data-action="start-refund" data-id="' + esc(sale.id) + '">Refund</button>' : '') +
       '<button type="button" class="ghost" data-action="close-modal">Close</button></div></div>' +
       '<div class="preview-stage"><div class="receipt-paper" data-testid="receipt">' + blocksHtml(opts.blocks) + '</div></div></div>'
@@ -1111,15 +1111,17 @@ function productCard(product, showCategory) {
 
   function printActionsHtml() {
     const mode = receiptPrinterMode();
-    const share = '<button type="button" class="' + (mode === 'label' ? 'primary' : 'ghost') + '" data-action="share-label" data-testid="share-label">Share to printer</button>';
+    const save = '<button type="button" class="' + (mode === 'label' ? 'primary' : 'ghost') + '" data-action="save-label" data-testid="save-label">Save label image</button>';
+    const share = '<button type="button" class="ghost" data-action="share-label" data-testid="share-label">Share to printer</button>';
     const slip = '<button type="button" class="' + (mode === 'browser' ? 'primary' : 'ghost') + '" data-action="print-58">Print 58 mm</button>';
     const a4 = '<button type="button" class="ghost" data-action="print-a4">Print A4</button>';
     const bluetooth = mode === 'bluetooth'
       ? '<button type="button" class="primary" data-action="print-bt" data-testid="print-main">Bluetooth</button>'
       : '';
-    if (mode === 'label') return share + slip + a4;
-    if (mode === 'browser') return slip + a4 + share;
-    return bluetooth + share + slip + a4;
+    const pair = '<div class="row-actions">' + save + share + '</div>';
+    if (mode === 'label') return pair + '<div class="row-actions">' + slip + a4 + '</div>';
+    if (mode === 'browser') return '<div class="row-actions">' + slip + a4 + '</div>' + pair;
+    return '<div class="row-actions">' + bluetooth + '</div>' + pair + '<div class="row-actions">' + slip + a4 + '</div>';
   }
 
   function refundNote(sale) {
@@ -1590,19 +1592,46 @@ function productCard(product, showCategory) {
     });
   }
 
-  async function onShareLabel() {
-    const hint = document.getElementById('print-hint');
-    const box = document.getElementById('print-error');
-    if (box) box.hidden = true;
-    if (hint) hint.hidden = true;
+  function labelFileName(stem, index, count) {
+    if (count < 2 || index === 0) return stem + '.png';
+    return stem + '-p' + (index + 1) + '.png';
+  }
+
+  const LABEL_SAVE_HINT = 'Saved to Downloads. Open Labelife, choose picture/photo print, pick this image, label size 100x150 mm.';
+
+  async function labelImageFiles() {
     const canvases = renderLabelCanvases(state.previewBlocks || []);
     const stem = state.previewStem || 'kamfah-receipt';
     const files = [];
     for (let i = 0; i < canvases.length; i++) {
       const blob = await canvasToBlob(canvases[i]);
-      const name = canvases.length === 1 ? stem + '.png' : stem + '-' + (i + 1) + '.png';
-      files.push(new File([blob], name, { type: 'image/png' }));
+      files.push(new File([blob], labelFileName(stem, i, canvases.length), { type: 'image/png' }));
     }
+    return files;
+  }
+
+  function showLabelHint(text) {
+    const hint = document.getElementById('print-hint');
+    if (!hint) return;
+    hint.hidden = false;
+    hint.textContent = text;
+  }
+
+  async function onSaveLabel() {
+    const box = document.getElementById('print-error');
+    if (box) box.hidden = true;
+    const files = await labelImageFiles();
+    files.forEach((file) => download(file.name, file, 'image/png'));
+    showLabelHint(LABEL_SAVE_HINT);
+  }
+
+  async function onShareLabel() {
+    const hint = document.getElementById('print-hint');
+    const box = document.getElementById('print-error');
+    if (box) box.hidden = true;
+    if (hint) hint.hidden = true;
+    const files = await labelImageFiles();
+    const stem = state.previewStem || 'kamfah-receipt';
     if (navigator.canShare && navigator.canShare({ files: files })) {
       try {
         await navigator.share({ files: files, title: stem });
@@ -1614,10 +1643,7 @@ function productCard(product, showCategory) {
       }
     }
     files.forEach((file) => download(file.name, file, 'image/png'));
-    if (hint) {
-      hint.hidden = false;
-      hint.textContent = 'Open Labelife and print the saved image.';
-    }
+    showLabelHint(LABEL_SAVE_HINT);
   }
 
   function printViaBrowser(mode) {
@@ -2513,6 +2539,7 @@ function productCard(product, showCategory) {
       });
     },
     'print-bt': onBluetoothPrint,
+    'save-label': onSaveLabel,
     'share-label': onShareLabel,
     'print-58'() { printViaBrowser('58'); },
     'print-a4'() { printViaBrowser('a4'); },

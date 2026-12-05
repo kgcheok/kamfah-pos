@@ -14,6 +14,26 @@ const server = spawn('python3', ['-m', 'http.server', '8765', '--bind', '127.0.0
   stdio: 'ignore'
 });
 
+async function captureDownloads(page, count, action) {
+  const got = [];
+  const onDownload = async (download) => {
+    const bytes = await fs.readFile(await download.path());
+    got.push({ name: download.suggestedFilename(), bytes: bytes });
+  };
+  page.on('download', onDownload);
+  try {
+    await action();
+    const start = Date.now();
+    while (got.length < count && Date.now() - start < 8000) {
+      await new Promise((resolve) => setTimeout(resolve, 40));
+    }
+  } finally {
+    page.off('download', onDownload);
+  }
+  assert.equal(got.length, count, 'downloads: ' + got.map((file) => file.name).join(', '));
+  return got;
+}
+
 function pngSize(bytes) {
   return {
     w: (bytes[16] << 24) | (bytes[17] << 16) | (bytes[18] << 8) | bytes[19],
@@ -104,11 +124,21 @@ async function run(browser) {
   await page.click('#save-sale');
   await page.locator('[data-testid="receipt"]').waitFor();
 
+  const saveBtn = page.locator('[data-testid="save-label"]');
   const shareBtn = page.locator('[data-testid="share-label"]');
-  assert.match(await shareBtn.getAttribute('class'), /primary/);
+  assert.match(await saveBtn.getAttribute('class'), /primary/);
+  assert.doesNotMatch(await shareBtn.getAttribute('class'), /primary/);
   assert.equal(await page.locator('[data-action="print-bt"]').count(), 0);
   assert.notEqual(await page.locator('#print-error').getAttribute('hidden'), null);
-  await page.screenshot({ path: path.join(ART, 'label_receipt_dialog.png') });
+  await page.evaluate(() => { const toast = document.getElementById('toast'); if (toast) toast.hidden = true; });
+  await page.screenshot({ path: path.join(ART, 'save_label_dialog.png') });
+
+  const savedReceipt = await captureDownloads(page, 1, () => page.click('[data-testid="save-label"]'));
+  assert.equal(savedReceipt[0].name, 'kamfah-receipt-0001.png');
+  assert.deepEqual(pngSize(savedReceipt[0].bytes), { w: 812, h: 1218 });
+  assert.equal(savedReceipt[0].bytes[0], 0x89);
+  await fs.writeFile(path.join(ART, 'label_receipt.png'), savedReceipt[0].bytes);
+  assert.match(await page.locator('#print-hint').innerText(), /Saved to Downloads\. Open Labelife, choose picture\/photo print, pick this image, label size 100x150 mm\./);
 
   await page.evaluate(() => {
     window.__shared = [];
@@ -172,6 +202,28 @@ async function run(browser) {
     assert.deepEqual(pngSize(buf), { w: 812, h: 1218 });
     await fs.writeFile(path.join(ART, 'label_long_page' + (i + 1) + '.png'), buf);
   }
+  const kept = await page.evaluate(() => {
+    const state = window.__kamfah.getState();
+    const snapshot = { stem: state.previewStem, blocks: state.previewBlocks };
+    const blocks = [{ t: 'center', text: 'Kamfah Resources', bold: true }, { t: 'rule' }];
+    for (let i = 1; i <= 20; i++) {
+      blocks.push({ t: 'text', text: 'Feed ' + i });
+      blocks.push({ t: 'pair', left: '1 x 10.00', right: '10.00' });
+    }
+    blocks.push({ t: 'rule' });
+    blocks.push({ t: 'pair', left: 'TOTAL', right: 'RM 200.00', bold: true });
+    state.previewBlocks = blocks;
+    state.previewStem = 'kamfah-receipt-0005';
+    return snapshot;
+  });
+  const longSaved = await captureDownloads(page, 2, () => page.click('[data-testid="save-label"]'));
+  assert.deepEqual(longSaved.map((file) => file.name), ['kamfah-receipt-0005.png', 'kamfah-receipt-0005-p2.png']);
+  longSaved.forEach((file) => assert.deepEqual(pngSize(file.bytes), { w: 812, h: 1218 }));
+  await page.evaluate((snapshot) => {
+    const state = window.__kamfah.getState();
+    state.previewStem = snapshot.stem;
+    state.previewBlocks = snapshot.blocks;
+  }, kept);
 
   await page.evaluate(() => {
     navigator.canShare = () => false;
@@ -179,13 +231,12 @@ async function run(browser) {
     document.addEventListener('click', (event) => {
       const link = event.target.closest && event.target.closest('a[download]');
       if (!link) return;
-      event.preventDefault();
       window.__downloads.push(link.download);
     }, true);
   });
   await page.click('[data-testid="share-label"]');
   await page.locator('#print-hint').waitFor({ state: 'visible' });
-  assert.match(await page.locator('#print-hint').innerText(), /Open Labelife and print the saved image/);
+  assert.match(await page.locator('#print-hint').innerText(), /Saved to Downloads\. Open Labelife, choose picture\/photo print/);
   const downloads = await page.evaluate(() => window.__downloads);
   assert.deepEqual(downloads, ['kamfah-receipt-0001.png']);
 
@@ -207,6 +258,10 @@ async function run(browser) {
   await page.click('[data-action="confirm-yes"]');
   await page.locator('[data-testid="receipt"]').waitFor();
   assert.match(await page.locator('[data-testid="receipt"]').innerText(), /REFUND/);
+  const savedRefund = await captureDownloads(page, 1, () => page.click('[data-testid="save-label"]'));
+  assert.equal(savedRefund[0].name, 'kamfah-receipt-0002.png');
+  assert.deepEqual(pngSize(savedRefund[0].bytes), { w: 812, h: 1218 });
+  await fs.writeFile(path.join(ART, 'label_refund.png'), savedRefund[0].bytes);
   await page.evaluate(() => {
     window.__shared = [];
     navigator.canShare = (data) => !!(data && data.files && data.files.length);
@@ -233,7 +288,11 @@ async function run(browser) {
   await page.locator('[data-testid="closed-banner"]').waitFor();
   await page.click('[data-action="preview-z"]');
   await page.locator('[data-testid="receipt"]').waitFor();
-  assert.match(await shareBtn.getAttribute('class'), /primary/);
+  assert.match(await saveBtn.getAttribute('class'), /primary/);
+  const savedZ = await captureDownloads(page, 1, () => page.click('[data-testid="save-label"]'));
+  assert.match(savedZ[0].name, /^kamfah-z-\d{4}-\d{2}-\d{2}\.png$/);
+  assert.deepEqual(pngSize(savedZ[0].bytes), { w: 812, h: 1218 });
+  await fs.writeFile(path.join(ART, 'label_z.png'), savedZ[0].bytes);
   await page.evaluate(() => { window.__shared = []; });
   await page.click('[data-testid="share-label"]');
   await page.waitForFunction(() => window.__shared && window.__shared.length === 1);

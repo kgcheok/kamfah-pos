@@ -54,10 +54,10 @@ Receipts and the Z-report are not changed. You can also import **Export products
 
 The shop printer is a Phomemo / Aimo **D520BT**. It is a 4×6 inch (101.6 × 152.4 mm) label printer. It speaks Bluetooth Classic only, so the browser cannot print to it. Labelife on the phone can.
 
-1. Open the receipt and tap **Share to printer**.
-2. The register draws the same receipt as a black-on-white picture, 812 × 1218 pixels (203 dpi, about a 4 mm margin). A long receipt becomes page 1, page 2, and so on.
-3. On Android, pick **Labelife** in the share sheet. In Labelife, print that image at 4×6 inches.
-4. If the phone cannot share a file, the picture is saved instead. The screen says **Open Labelife and print the saved image.**
+1. Open the receipt and tap **Save label image**. Chrome saves the picture to Downloads. The green button is this one.
+2. The picture is black on white, 812 × 1218 pixels (203 dpi, about a 4 mm margin). A long receipt is one file per page: `kamfah-receipt-0005.png`, then `kamfah-receipt-0005-p2.png`.
+3. Open Labelife, choose picture or photo print, pick that image, and set the label size to **100×150 mm**.
+4. **Share to printer** is still there. On this Huawei phone the share sheet does not list Labelife and has no save-image choice, so use Save.
 
 **58 mm Bluetooth (Chrome only)** is for a different printer: Chrome on Android, Bluetooth Low Energy, 58 mm ESC/POS. The D520BT cannot use it. Pairing and the Bluetooth error stay under that choice only.
 
@@ -80,7 +80,7 @@ You can refund a whole sale or only some lines. Refund the rest later if you nee
 2. Check the date, the totals, and the product lines.
 3. Tap **Close day**.
 
-Closing locks that day into a Z-report. You cannot add more sales for a closed day. Tap **Print Z-report**. The green button follows the receipt printer setting, so the label printer shares a 4×6 image named `kamfah-z-YYYY-MM-DD.png`. Gross, discounts, refunds, net, and cash expected are on it. With only cash payments, cash expected matches the net.
+Closing locks that day into a Z-report. You cannot add more sales for a closed day. Tap **Print Z-report**, then **Save label image**. That saves `kamfah-z-YYYY-MM-DD.png` (and `-p2` if it needs another page). Gross, discounts, refunds, net, and cash expected are on it. With only cash payments, cash expected matches the net.
 
 **Net = gross − discounts − refunds.** SST and service charge are off unless you turn them on in Settings. Leave them off.
 
